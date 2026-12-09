@@ -8,6 +8,7 @@ import {
   Moon,
   PackagePlus,
   ReceiptText,
+  ShieldAlert,
   ShoppingCart,
   Store,
   Sun,
@@ -41,6 +42,7 @@ export function AppShell() {
   const carrying = useQuery(api.deliveries.listCarrying);
   const activeOrders = requested?.filter((r) => isActive(r.status)).length ?? 0;
   const activeDeliveries = carrying?.filter((r) => isActive(r.status)).length ?? 0;
+  const reportsWaiting = useQuery(api.admin.pendingCount, me.isAdmin ? {} : "skip");
 
   const primary: NavItem[] = [
     { to: "/shops", label: "Shop", icon: Store },
@@ -52,6 +54,9 @@ export function AppShell() {
   const secondary: NavItem[] = [
     { to: "/post", label: "Post an errand", icon: PackagePlus },
     { to: "/help", label: "Help", icon: LifeBuoy },
+    ...(me.isAdmin
+      ? [{ to: "/admin/disputes", label: "Reports", icon: ShieldAlert, badge: reportsWaiting ?? 0 }]
+      : []),
   ];
 
   return (

@@ -36,5 +36,8 @@ export const MAX_LINE_QTY = 20;
 export const MAX_ACTIVE_JOBS = 3;
 export const MAX_UPLOAD_BYTES = 5 * 1024 * 1024;
 
+/** Trust points a carrier loses when an admin upholds a report against them. */
+export const DISPUTE_TRUST_PENALTY = 5;
+
 export const OTP_MAX_ATTEMPTS = 5;
 export const OTP_LOCK_MINUTES = 10;

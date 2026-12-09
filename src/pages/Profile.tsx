@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { useMutation, useQuery } from "convex/react";
-import { BadgeCheck, ChevronRight, FileText, LifeBuoy, LogOut, MailWarning, Moon, ReceiptText, Sun } from "lucide-react";
+import { BadgeCheck, ChevronRight, FileText, LifeBuoy, LogOut, MailWarning, Moon, ReceiptText, ShieldAlert, Sun } from "lucide-react";
 import { toast } from "sonner";
 import { api } from "../../convex/_generated/api";
 import { Avatar } from "@/components/AppShell";
@@ -126,6 +126,7 @@ export default function Profile() {
                 { to: "/orders", label: "Your orders", icon: ReceiptText },
                 { to: "/help", label: "Help", icon: LifeBuoy },
                 { to: "/terms", label: "Terms and conditions", icon: FileText },
+                ...(me.isAdmin ? [{ to: "/admin/disputes", label: "Reports (admin)", icon: ShieldAlert }] : []),
               ].map((l) => (
                 <li key={l.to}>
                   <Link

@@ -1,5 +1,6 @@
 import { v } from "convex/values";
 import { mutation, query } from "./_generated/server";
+import { isAdminIdentity } from "./lib/admin";
 import { SIGNUP_POINTS, WELCOME_BONUS } from "./lib/constants";
 import { currentUser, firebaseClaims, requireUser, splitName } from "./lib/users";
 import { fail, text } from "./lib/validate";
@@ -108,6 +109,7 @@ export const me = query({
       rating: user.rating,
       ratingCount: user.ratingCount,
       termsAccepted: user.termsAcceptedAt !== undefined,
+      isAdmin: isAdminIdentity(await ctx.auth.getUserIdentity()),
     };
   },
 });

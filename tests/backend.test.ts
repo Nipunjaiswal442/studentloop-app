@@ -1,9 +1,9 @@
 import { convexTest } from "convex-test";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, internal } from "../convex/_generated/api";
 import type { Id } from "../convex/_generated/dataModel";
 import schema from "../convex/schema";
-import { DELIVERY_FEE, TOPUP_DAILY_MAX } from "../convex/lib/constants";
+import { DELIVERY_FEE, DISPUTE_TRUST_PENALTY, TOPUP_DAILY_MAX } from "../convex/lib/constants";
 
 // convex-test's storage mock does not record a content type, so the image check
 // is stubbed here and covered on its own in uploads.test.ts.
@@ -621,5 +621,194 @@ describe("help assistant", () => {
     for (let i = 0; i < 8; i++) await alice.as.mutation(internal.help.recordCall, {});
     await expect(alice.as.mutation(internal.help.recordCall, {})).rejects.toThrow(/too quickly/);
     await expect(t.mutation(internal.help.recordCall, {})).rejects.toThrow(/sign in/);
+  });
+});
+
+describe("admin reports", () => {
+  const ADMIN_EMAIL = "boss@college.edu";
+  let saved: string | undefined;
+  beforeEach(() => {
+    saved = process.env.ADMIN_EMAILS;
+    process.env.ADMIN_EMAILS = ` Boss@College.edu , someone@else.edu`;
+  });
+  afterEach(() => {
+    if (saved === undefined) delete process.env.ADMIN_EMAILS;
+    else process.env.ADMIN_EMAILS = saved;
+  });
+
+  async function makeAdmin(t: T, emailVerified = true) {
+    const who = identity(`uid-admin-${emailVerified}`, { email: ADMIN_EMAIL, emailVerified });
+    await t.run((ctx) =>
+      ctx.db.insert("users", {
+        tokenIdentifier: who.tokenIdentifier,
+        email: ADMIN_EMAIL,
+        firstName: "Asha",
+        lastName: "Admin",
+        mobile: "",
+        hostelBlock: "",
+        roomNumber: "",
+        walletBalance: 0,
+        bonusCoins: 0,
+        points: 0,
+        deliveries: 0,
+        trustScore: 80,
+        rating: 0,
+        ratingCount: 0,
+      }),
+    );
+    return t.withIdentity(who);
+  }
+
+  /** Alice orders, Bob carries it (delivered unless told otherwise), Alice reports it. */
+  async function reportedOrder(t: T, deliver = true) {
+    const alice = await makeUser(t, "Alice", 1000);
+    const bob = await makeUser(t, "Bob", 0);
+    const shop = await makeShop(t);
+    const jobId = await placeOrder(alice, shop);
+    await bob.as.mutation(api.deliveries.accept, { id: jobId });
+    if (deliver) {
+      await bob.as.mutation(api.deliveries.markPurchased, { id: jobId, billStorageId: await uploadBill(t) });
+      await bob.as.mutation(api.deliveries.startDelivery, { id: jobId });
+      const otp = (await alice.as.query(api.deliveries.get, { id: jobId }))!.otp!;
+      await bob.as.mutation(api.deliveries.complete, { id: jobId, otp });
+    }
+    await alice.as.mutation(api.disputes.create, {
+      deliveryRequestId: jobId,
+      issueType: "Items missing",
+      description: "No tea",
+    });
+    const disputeId = await t.run(async (ctx) => (await ctx.db.query("disputes").first())!._id);
+    return { alice, bob, jobId, disputeId };
+  }
+
+  const balance = async (u: Awaited<ReturnType<typeof makeUser>>) =>
+    (await u.as.query(api.users.me, {}))!.walletBalance;
+
+  it("is only open to admins whose email Firebase has verified", async () => {
+    const t = setup();
+    const admin = await makeAdmin(t);
+    const unverified = await makeAdmin(t, false);
+    const { alice, disputeId } = await reportedOrder(t);
+
+    expect((await admin.query(api.users.me, {}))?.isAdmin).toBe(true);
+    expect((await unverified.query(api.users.me, {}))?.isAdmin).toBe(false);
+    expect((await alice.as.query(api.users.me, {}))?.isAdmin).toBe(false);
+
+    for (const who of [alice.as, unverified]) {
+      await expect(who.query(api.admin.listDisputes, { view: "open" })).rejects.toThrow(/Only admins/);
+      await expect(who.mutation(api.admin.markReviewing, { id: disputeId })).rejects.toThrow(/Only admins/);
+      await expect(
+        who.mutation(api.admin.close, {
+          id: disputeId,
+          outcome: "resolved",
+          note: "ok",
+          refund: 100,
+          penalizeCarrier: false,
+        }),
+      ).rejects.toThrow(/Only admins/);
+      expect(await who.query(api.admin.pendingCount, {})).toBeNull();
+    }
+
+    delete process.env.ADMIN_EMAILS;
+    expect((await admin.query(api.users.me, {}))?.isAdmin).toBe(false);
+  });
+
+  it("shows the order and both people, and moves a report into review", async () => {
+    const t = setup();
+    const admin = await makeAdmin(t);
+    const { disputeId } = await reportedOrder(t);
+
+    expect(await admin.query(api.admin.pendingCount, {})).toBe(1);
+    const [report] = await admin.query(api.admin.listDisputes, { view: "open" });
+    expect(report).toMatchObject({
+      id: disputeId,
+      status: "open",
+      issueType: "Items missing",
+      description: "No tea",
+      requester: { name: "Alice Test", email: "alice@college.edu" },
+      carrier: { name: "Bob Test" },
+      maxRefund: 260 + DELIVERY_FEE + 10,
+    });
+    expect(report.job).toMatchObject({ status: "delivered", paid: 260 + DELIVERY_FEE + 10, reimbursement: 260 });
+    expect(report.job?.billUrl).toBeTruthy();
+
+    await admin.mutation(api.admin.markReviewing, { id: disputeId });
+    expect(await admin.query(api.admin.listDisputes, { view: "open" })).toHaveLength(0);
+    expect(await admin.query(api.admin.listDisputes, { view: "reviewing" })).toHaveLength(1);
+    expect(await admin.query(api.admin.pendingCount, {})).toBe(1);
+    await expect(admin.mutation(api.admin.markReviewing, { id: disputeId })).rejects.toThrow(/new report/);
+  });
+
+  it("upholds a report with a capped refund and a trust penalty, exactly once", async () => {
+    const t = setup();
+    const admin = await makeAdmin(t);
+    const { alice, bob, jobId, disputeId } = await reportedOrder(t);
+    const aliceBefore = await balance(alice);
+    const bobBefore = await balance(bob);
+    const bobTrust = (await bob.as.query(api.users.me, {}))!.trustScore;
+    const close = (args: { outcome?: "resolved" | "rejected"; note?: string; refund?: number; penalizeCarrier?: boolean }) =>
+      admin.mutation(api.admin.close, {
+        id: disputeId,
+        outcome: args.outcome ?? "resolved",
+        note: args.note ?? "Sorry, refunding the tea.",
+        refund: args.refund ?? 0,
+        penalizeCarrier: args.penalizeCarrier ?? false,
+      });
+
+    await expect(close({ refund: 301 })).rejects.toThrow(/at most ₹300/);
+    await expect(close({ refund: 2.5 })).rejects.toThrow(/whole number/);
+    await expect(close({ outcome: "rejected", refund: 20 })).rejects.toThrow(/rejected report/);
+    await expect(close({ outcome: "rejected", penalizeCarrier: true })).rejects.toThrow(/upheld report/);
+    await expect(close({ note: "   " })).rejects.toThrow(/note/i);
+
+    await close({ refund: 20, penalizeCarrier: true });
+
+    expect(await balance(alice)).toBe(aliceBefore + 20);
+    expect(await balance(bob)).toBe(bobBefore);
+    expect((await bob.as.query(api.users.me, {}))?.trustScore).toBe(bobTrust - DISPUTE_TRUST_PENALTY);
+    const refundTx = await t.run((ctx) =>
+      ctx.db.query("transactions").filter((q) => q.eq(q.field("kind"), "refund")).collect(),
+    );
+    expect(refundTx).toHaveLength(1);
+    expect(refundTx[0]).toMatchObject({ amount: 20, type: "credit", deliveryRequestId: jobId });
+
+    expect((await alice.as.query(api.deliveries.get, { id: jobId }))?.dispute).toEqual({
+      issueType: "Items missing",
+      status: "resolved",
+      resolutionNote: "Sorry, refunding the tea.",
+      refundAmount: 20,
+    });
+    const [closed] = await admin.query(api.admin.listDisputes, { view: "closed" });
+    expect(closed).toMatchObject({ status: "resolved", refundAmount: 20, carrierPenalized: true, resolvedBy: "Asha Admin" });
+    expect(await admin.query(api.admin.pendingCount, {})).toBe(0);
+
+    await expect(close({ refund: 20 })).rejects.toThrow(/already been closed/);
+    expect(await balance(alice)).toBe(aliceBefore + 20);
+  });
+
+  it("rejects without moving money and never refunds a cancelled order again", async () => {
+    const t = setup();
+    const admin = await makeAdmin(t);
+    const { alice, bob, jobId, disputeId } = await reportedOrder(t, false);
+    await alice.as.mutation(api.deliveries.cancel, { id: jobId });
+    const aliceBefore = await balance(alice);
+    expect(aliceBefore).toBe(1000);
+
+    const [report] = await admin.query(api.admin.listDisputes, { view: "open" });
+    expect(report.maxRefund).toBe(0);
+    await expect(
+      admin.mutation(api.admin.close, { id: disputeId, outcome: "resolved", note: "x", refund: 1, penalizeCarrier: false }),
+    ).rejects.toThrow(/already refunded/);
+
+    await admin.mutation(api.admin.close, {
+      id: disputeId,
+      outcome: "rejected",
+      note: "The order was cancelled and refunded.",
+      refund: 0,
+      penalizeCarrier: false,
+    });
+    expect(await balance(alice)).toBe(aliceBefore);
+    expect((await bob.as.query(api.users.me, {}))?.trustScore).toBe(80);
+    expect((await alice.as.query(api.deliveries.get, { id: jobId }))?.dispute?.status).toBe("rejected");
   });
 });

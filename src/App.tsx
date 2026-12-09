@@ -21,6 +21,7 @@ const Post = lazy(() => import("@/pages/Post"));
 const WalletPage = lazy(() => import("@/pages/WalletPage"));
 const Profile = lazy(() => import("@/pages/Profile"));
 const Help = lazy(() => import("@/pages/Help"));
+const AdminDisputes = lazy(() => import("@/pages/AdminDisputes"));
 const NotFound = lazy(() => import("@/pages/NotFound"));
 
 export default function App() {
@@ -53,6 +54,7 @@ export default function App() {
               <Route path="/wallet" element={<WalletPage />} />
               <Route path="/profile" element={<Profile />} />
               <Route path="/help" element={<Help />} />
+              <Route path="/admin/disputes" element={<AdminDisputes />} />
             </Route>
 
             <Route path="/home" element={<Navigate to="/shops" replace />} />
