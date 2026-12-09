@@ -49,6 +49,13 @@ import {
 import { dateTime, money, timeAgo } from "@/lib/format";
 import { useSubmit } from "@/lib/submit";
 
+const DISPUTE_STATUS = {
+  open: "waiting for review",
+  reviewing: "being reviewed",
+  resolved: "upheld",
+  rejected: "closed",
+} as const;
+
 export default function RequestPage() {
   const { id } = useParams();
   const r = useQuery(api.deliveries.get, { id: id as Id<"deliveryRequests"> });
@@ -381,9 +388,18 @@ function RequesterPanel({ r }: { r: RequestView }) {
           </Button>
         )}
         {r.dispute && (
-          <Badge tone="warning" className="self-center">
-            Issue reported: {r.dispute.issueType} · {r.dispute.status}
+          <Badge tone={r.dispute.status === "resolved" ? "success" : r.dispute.status === "rejected" ? "neutral" : "warning"} className="self-center">
+            Issue reported: {r.dispute.issueType} · {DISPUTE_STATUS[r.dispute.status]}
           </Badge>
+        )}
+        {r.dispute?.resolutionNote && (
+          <div className="w-full rounded-lg bg-subtle p-3 text-sm">
+            <p className="font-medium">
+              {r.dispute.status === "resolved" ? "We upheld your report" : "We reviewed your report"}
+              {r.dispute.refundAmount > 0 ? ` and refunded ${money(r.dispute.refundAmount)} to your wallet` : ""}.
+            </p>
+            <p className="mt-1 whitespace-pre-wrap text-muted-foreground">{r.dispute.resolutionNote}</p>
+          </div>
         )}
         {isActive(r.status) && !canCancel && (
           <p className="self-center text-sm text-muted-foreground">

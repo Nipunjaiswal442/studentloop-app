@@ -149,6 +149,22 @@ The chat on the Help page runs on [NVIDIA NIM](https://build.nvidia.com). To swi
 - If it replies that it's misconfigured, NVIDIA rejected the key; check `NVIDIA_API_KEY`. Failures are logged (without the key or messages) under *Logs* in the Convex dashboard.
 - What it knows about the app lives in `convex/lib/knowledge.ts`, next to the FAQ and terms. Update the guide there when screens or rules change.
 
+### Admin: handling reports
+
+When a student reports a problem with an order, it appears under **Reports** (`/admin/disputes`) for admins: in the sidebar on desktop, under Profile on phones. Admins are listed by email on the Convex deployment:
+
+```bash
+npx convex env set --prod ADMIN_EMAILS "you@example.com,colleague@example.com"
+```
+
+(or *Settings > Environment Variables* in the Convex dashboard). An address only counts once Firebase has verified it, so nobody can become an admin by signing up with your email first. Every admin action checks the list again, so removing an address stops that person from closing reports straight away.
+
+Each report shows the order, what was paid, the shop bill, the photo the student attached, and both people's contact details. An admin can move it to *Reviewing*, then close it:
+- **Uphold:** optionally refund the student up to what they paid for that order, and optionally lower the carrier's trust score by 5. The refund comes from StudentLoop; the carrier keeps what they earned. A cancelled order was already refunded in full, so it can't be refunded again.
+- **Reject:** no money moves.
+
+Either way the student sees the outcome and the admin's note on their order. A report can only be closed once.
+
 ### If sign-in doesn't work
 
 | What you see | Fix |
@@ -177,7 +193,7 @@ The chat on the Help page runs on [NVIDIA NIM](https://build.nvidia.com). To swi
 
 - **Top-ups are not real payments.** There is no payment gateway yet. Top-ups are validated and capped (₹10 to ₹5,000 each, ₹10,000 per day) and the UI says "test mode". Before real money is involved, replace `wallet.topUp` with a flow that verifies a completed payment.
 - **Email verification is encouraged, not required.** New email accounts are sent a verification link and the profile shows the status, but unverified accounts can still use the app. College-domain enforcement is not implemented.
-- **Reports are stored, not handled.** Disputes are saved with their photo; there is no admin screen to review them yet, and they do not move money.
+- **Report refunds are paid by StudentLoop**, not taken back from the carrier, and there is no message to the carrier when a report against them is upheld.
 - **Uploads:** only images up to 5 MB are accepted when attached to an order or report, but an upload that is never attached is not cleaned up automatically.
 - The shop list is open to anyone signed in to add to, with no moderation.
 - **Google sign-in inside the installed iPhone app may not complete.** iOS opens Google in a separate sheet that Firebase can't watch, so if the sheet is closed, or the result doesn't make it back, the attempt never ends. A couple of seconds after the user is back in the app, the Google button is freed and a note suggests email and password (which work there) or Safari. The robust fix is Firebase's custom auth domain: proxy `/__/auth` through this site and point `VITE_FIREBASE_AUTH_DOMAIN` at it, which the site owner has to set up in Firebase and Vercel.

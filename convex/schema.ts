@@ -161,9 +161,16 @@ export default defineSchema({
       v.literal("resolved"),
       v.literal("rejected"),
     ),
+    // Filled in by an admin (convex/admin.ts). Shown to the person who reported it.
+    resolutionNote: v.optional(v.string()),
+    refundAmount: v.optional(v.number()),
+    carrierPenalized: v.optional(v.boolean()),
+    resolvedBy: v.optional(v.id("users")),
+    resolvedAt: v.optional(v.number()),
   })
     .index("by_user", ["userId"])
-    .index("by_request", ["deliveryRequestId"]),
+    .index("by_request", ["deliveryRequestId"])
+    .index("by_status", ["status"]),
 
   activity: defineTable({
     userId: v.id("users"),

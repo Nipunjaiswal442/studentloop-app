@@ -107,7 +107,14 @@ async function toView(ctx: QueryCtx, job: Job, viewerId: Id<"users">) {
             total: order.total,
           }
         : null,
-    dispute: dispute ? { issueType: dispute.issueType, status: dispute.status } : null,
+    dispute: dispute
+      ? {
+          issueType: dispute.issueType,
+          status: dispute.status,
+          resolutionNote: dispute.resolutionNote ?? null,
+          refundAmount: dispute.refundAmount ?? 0,
+        }
+      : null,
   };
 }
 

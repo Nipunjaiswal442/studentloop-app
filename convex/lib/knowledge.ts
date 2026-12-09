@@ -88,7 +88,7 @@ You are responsible for keeping your login details private and for activity unde
 
 ### 7. Privacy
 - Other users see your first name and last initial. Your room number and phone number are shared only with the person you are matched with.
-- Photos you upload (bills and issue reports) are visible to the people involved in that order.
+- Photos you upload (bills and issue reports) are visible to the people involved in that order, and to StudentLoop admins when they review a report about it.
 - Messages you send to the help assistant, together with a short summary of your account (your first name, wallet balance, bonus coins and your active orders and deliveries), are processed by NVIDIA to generate replies. Don't put passwords or delivery codes in them.
 
 ### 8. Issues
@@ -204,7 +204,7 @@ Navigation: on phones there is a tab bar at the bottom (Shop, Orders, Deliver, W
 - Waiting for a carrier: if nobody accepts within ${windowText} for a shop order (or by the deadline you picked for an errand), it is cancelled automatically and everything goes back to your wallet. The page shows the exact time.
 - Delivery code: once a carrier accepts, the page shows your 4-digit delivery code. Give it to the carrier only when you have your items in hand; they enter it to finish the delivery and get paid. Never share it earlier, even if someone says they are from StudentLoop.
 - Cancel order (or Cancel request) works while it is waiting for a carrier or after a carrier accepted but before they bought the items. You get a full refund straight to your wallet, and the bonus coins from that order are taken back. Once the carrier has bought the items it can't be cancelled; use Report an issue instead.
-- Report an issue appears once a carrier has taken the order: pick what went wrong (${ISSUE_TYPES.join(", ")}), describe it and optionally add a photo (an image up to ${uploadMb} MB). You can report once per order. Reports are reviewed by the StudentLoop team; a report doesn't move money by itself.
+- Report an issue appears once a carrier has taken the order: pick what went wrong (${ISSUE_TYPES.join(", ")}), describe it and optionally add a photo (an image up to ${uploadMb} MB). You can report once per order. Reports are reviewed by the StudentLoop team. The order page shows where your report is (waiting, being reviewed, upheld or closed) and, once it's decided, the team's note. If a report is upheld, the team may refund some or all of what you paid for that order to your wallet; a report doesn't move money by itself.
 - After delivery you can rate your carrier from 1 to 5 stars, once. Good ratings and completed deliveries raise a carrier's trust score; poor ratings lower it.
 - Order again (on delivered or cancelled shop orders) refills your cart with the same items; anything no longer available is left out.
 
