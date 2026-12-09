@@ -1,6 +1,7 @@
 // Vercel's build command (see vercel.json). Checks the settings, tells Convex
-// which Firebase project to trust (and the help assistant's NVIDIA settings,
-// if there are any), then deploys the backend and builds the site against it.
+// which Firebase project to trust (plus the optional admin list and the help
+// assistant's NVIDIA settings, if set), then deploys the backend and builds
+// the site against it.
 // Everything it needs comes from Vercel's environment variables.
 import { execFileSync } from "node:child_process";
 
@@ -40,13 +41,13 @@ if (missing.length) {
 const convex = (...args) => execFileSync("npx", ["convex", ...args], { stdio: "inherit" });
 
 /**
- * Copies an optional assistant setting to Convex. The value goes in on stdin,
- * so it never appears in the build log or the process list. The assistant is
- * optional, so a failure here warns instead of stopping the deploy. A setting
- * missing from Vercel is left alone on Convex, since it may have been set
- * there directly: switching the assistant off means deleting it in Convex.
+ * Copies an optional setting to Convex. The value goes in on stdin, so it never
+ * appears in the build log or the process list. Each one is optional, so a
+ * failure here warns instead of stopping the deploy. A setting missing from
+ * Vercel is left alone on Convex, since it may have been set there directly:
+ * removing one means deleting it in Convex.
  */
-function copyOptional(name) {
+function copyOptional(name, without) {
   const value = env[name]?.trim();
   if (!value) return;
   try {
@@ -56,7 +57,7 @@ function copyOptional(name) {
     const detail = String(e.stderr ?? e.message ?? "").replaceAll(value, "***").trim().split("\n").pop();
     console.warn(
       `\nWarning: couldn't copy ${name} to Convex (${detail || "unknown error"}).` +
-        `\nThe site will still deploy, without that setting for the help assistant. Redeploy to try again,` +
+        `\nThe site will still deploy, ${without}. Redeploy to try again,` +
         ` or add ${name} in the Convex dashboard (Settings > Environment Variables).\n`,
     );
   }
@@ -64,17 +65,20 @@ function copyOptional(name) {
 
 if (env.CONVEX_DEPLOY_KEY.startsWith("preview:")) {
   // A preview deployment is created by the deploy below, so it can't be
-  // configured first. Set FIREBASE_PROJECT_ID (and NVIDIA_API_KEY, for the
-  // assistant) as default environment variables for previews in the Convex
-  // project settings instead.
+  // configured first. Set FIREBASE_PROJECT_ID (and ADMIN_EMAILS or
+  // NVIDIA_API_KEY, if wanted) as default environment variables for previews
+  // in the Convex project settings instead.
   console.log("Preview build: FIREBASE_PROJECT_ID comes from Convex's default preview environment variables.");
-  if (env.NVIDIA_API_KEY?.trim()) {
-    console.log("NVIDIA_API_KEY isn't copied to previews; add it to those defaults to try the assistant there.");
+  for (const name of ["ADMIN_EMAILS", "NVIDIA_API_KEY"]) {
+    if (env[name]?.trim()) {
+      console.log(`${name} isn't copied to previews; add it to those defaults to use it there.`);
+    }
   }
 } else {
   convex("env", "set", "FIREBASE_PROJECT_ID", env.VITE_FIREBASE_PROJECT_ID.trim());
-  copyOptional("NVIDIA_API_KEY");
-  copyOptional("NVIDIA_MODEL");
-  copyOptional("NVIDIA_BASE_URL");
+  copyOptional("ADMIN_EMAILS", "with the admin list it already had");
+  copyOptional("NVIDIA_API_KEY", "without that setting for the help assistant");
+  copyOptional("NVIDIA_MODEL", "without that setting for the help assistant");
+  copyOptional("NVIDIA_BASE_URL", "without that setting for the help assistant");
 }
 convex("deploy", "--cmd", "npm run build");

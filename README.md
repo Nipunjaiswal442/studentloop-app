@@ -130,7 +130,7 @@ Keep `npx convex dev` running while you work; it redeploys the backend on every 
    - *Authentication > Sign-in method*: enable **Email/Password** and **Google**.
    - *Authentication > Settings > Authorized domains*: add `studentloop-app.vercel.app` and any custom domain.
 2. **Convex**: in the dashboard, open the project, *Settings > Deploy keys*, create a **production** deploy key.
-3. **Vercel** (*Settings > Environment Variables*, Production): add `CONVEX_DEPLOY_KEY` and the three or four `VITE_FIREBASE_*` values, then redeploy. The build (`scripts/deploy.mjs`) stops with a list of anything missing; otherwise it copies the Firebase project id to Convex, deploys the backend and builds the site against it.
+3. **Vercel** (*Settings > Environment Variables*, Production): add `CONVEX_DEPLOY_KEY` and the three or four `VITE_FIREBASE_*` values, then redeploy. The build (`scripts/deploy.mjs`) stops with a list of anything missing; otherwise it copies the Firebase project id (and `ADMIN_EMAILS` and the NVIDIA settings, if set) to Convex, deploys the backend and builds the site against it.
 4. **Shops**: if the shop list is empty, open the Convex dashboard, *Functions > seed:run > Run* (or `npx convex run --prod seed:run`). It does nothing when shops exist.
 5. Optional, the help assistant: add `NVIDIA_API_KEY` in Vercel (Production) and redeploy, or set it on the Convex deployment. See [Help assistant](#help-assistant).
 
@@ -151,13 +151,16 @@ The chat on the Help page runs on [NVIDIA NIM](https://build.nvidia.com). To swi
 
 ### Admin: handling reports
 
-When a student reports a problem with an order, it appears under **Reports** (`/admin/disputes`) for admins: in the sidebar on desktop, under Profile on phones. Admins are listed by email on the Convex deployment:
+When a student reports a problem with an order, it appears under **Reports** (`/admin/disputes`) for admins: in the sidebar on desktop, under Profile on phones. Admins are listed by email, comma-separated, in `ADMIN_EMAILS`. Either:
 
-```bash
-npx convex env set --prod ADMIN_EMAILS "you@example.com,colleague@example.com"
-```
+- add `ADMIN_EMAILS` in Vercel (Production) and redeploy: the build copies it to Convex, like the NVIDIA settings. To change the list, edit it there and redeploy. Deleting it from Vercel doesn't remove it from Convex; to remove every admin, delete it in the Convex dashboard.
+- or set it on Convex directly, which takes effect without a deploy:
 
-(or *Settings > Environment Variables* in the Convex dashboard). An address only counts once Firebase has verified it, so nobody can become an admin by signing up with your email first. Every admin action checks the list again, so removing an address stops that person from closing reports straight away.
+  ```bash
+  npx convex env set --prod ADMIN_EMAILS "you@example.com,colleague@example.com"
+  ```
+
+An address only counts once Firebase has verified it, so nobody can become an admin by signing up with your email first. Every admin action checks the list again, so removing an address stops that person from closing reports straight away.
 
 Each report shows the order, what was paid, the shop bill, the photo the student attached, and both people's contact details. An admin can move it to *Reviewing*, then close it:
 - **Uphold:** optionally refund the student up to what they paid for that order, and optionally lower the carrier's trust score by 5. The refund comes from StudentLoop; the carrier keeps what they earned. A cancelled order was already refunded in full, so it can't be refunded again.
